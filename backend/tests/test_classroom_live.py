@@ -791,6 +791,7 @@ def queued_real_loop(live, ledger, monkeypatch, tmp_path):
                 "stdout": "",
                 "checks": [],
                 "execution_status": "completed" if ok else "student_error",
+                "verification_unavailable": False,
             },
         }
 

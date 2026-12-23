@@ -84,7 +84,7 @@ def test_stdout_and_exit_code_captured():
 _CANNED = RunnerResult(
     ok=True,
     exit_code=0,
-    stdout='__GRADE__{"ok": true, "goalMet": false, "metric": null, "checks": [], "stdout": ""}',
+    stdout='__GRADE__{"ok": true, "goalMet": false, "metric": null, "checks": [{"type": "var_numeric", "ok": false}], "stdout": ""}',
     stderr="",
     timed_out=False,
     wall_ms=1.0,
