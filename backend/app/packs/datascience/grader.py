@@ -51,15 +51,49 @@ def _stage_data(spec: dict) -> dict:
     return files
 
 
-def _parse_grade(stdout: str) -> dict | None:
-    for line in stdout.splitlines():
-        if line.startswith(_GRADE_PREFIX):
-            try:
-                parsed: dict = json.loads(line[len(_GRADE_PREFIX) :])
-                return parsed
-            except json.JSONDecodeError:
-                return None
-    return None
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("ambiguous grader verdict")
+    return fields
+
+
+def _parse_grade(stdout: str, spec: dict) -> dict | None:
+    """Only one complete verdict for the staged checks can establish safety."""
+    lines = stdout.splitlines()
+    if len(lines) != 1 or not lines[0].startswith(_GRADE_PREFIX):
+        return None
+    try:
+        value = json.loads(lines[0][len(_GRADE_PREFIX) :], object_pairs_hook=_unique_fields)
+    except ValueError:
+        return None
+    if (
+        not isinstance(value, dict)
+        or type(value.get("ok")) is not bool
+        or type(value.get("goalMet")) is not bool
+        or not isinstance(value.get("checks"), list)
+    ):
+        return None
+    checks = value["checks"]
+    error = value.get("error")
+    if not value["ok"]:
+        if checks or value["goalMet"] or not isinstance(error, str) or not error:
+            return None
+        # Match Classroom's live runner for missing dependencies and resource failures.
+        if error.startswith(("ImportError:", "ModuleNotFoundError:", "MemoryError:")):
+            return None
+        return value
+    expected = spec["checks"]
+    if error is not None or len(checks) != len(expected):
+        return None
+    for actual, rule in zip(checks, expected, strict=True):
+        if (
+            not isinstance(actual, dict)
+            or actual.get("type") != rule["type"]
+            or type(actual.get("ok")) is not bool
+        ):
+            return None
+    return value if value["goalMet"] == all(check["ok"] for check in checks) else None
 
 
 def _summary(grade: dict) -> str:
@@ -90,7 +124,9 @@ def grade(source: str, exercise: Exercise) -> RunResult:
     files["spec.json"] = json.dumps(spec)
 
     res = runner.run_python(_harness_source(), files=files)
-    grade_obj = _parse_grade(res.stdout)
+    grade_obj = (
+        _parse_grade(res.stdout, spec) if res.ok and not res.timed_out and not res.error else None
+    )
 
     if grade_obj is None:
         # Harness produced no verdict: crash, timeout, or resource kill.
@@ -110,6 +146,7 @@ def grade(source: str, exercise: Exercise) -> RunResult:
                 "stdout": res.stdout[-500:],
                 "summary": err,
                 "timed_out": res.timed_out,
+                "verification_unavailable": True,
                 "execution_status": "timeout" if res.timed_out else "infrastructure_error",
             },
         }
@@ -126,5 +163,6 @@ def grade(source: str, exercise: Exercise) -> RunResult:
             "summary": _summary(grade_obj),
             "execution_status": "completed" if grade_obj.get("ok") else "student_error",
             "error_line": grade_obj.get("error_line"),
+            "verification_unavailable": False,
         },
     }

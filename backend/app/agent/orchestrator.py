@@ -493,6 +493,20 @@ def _run_turn(payload: dict, llm: LLMClient, store: Store) -> dict:
     if stance == "peer":
         draft, wellbeing_softened = governance.soften_if_berating(draft)
 
+    if gov["block"] or wellbeing_softened:
+        final_check = governance.check(ctx, plan, draft, evaluation, stance=stance)
+        if final_check["block"]:
+            if not gov["block"]:
+                gov = final_check
+            draft = {
+                **draft,
+                "message": "Let's work through one small step together. What would you try next?",
+                "check_question": None,
+                "confidence": min(float(draft.get("confidence", 0.5)), 0.6),
+            }
+            if governance.check(ctx, plan, draft, evaluation, stance=stance)["block"]:
+                raise ValueError("safe response unavailable")
+
     # Calibrated headline confidence comes from self-evaluation, but a suppressed
     # solution (or a softened berating draft) must not leave a high confidence on screen.
     headline_confidence = evaluation["confidence"]
