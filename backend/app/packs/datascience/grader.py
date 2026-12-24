@@ -51,14 +51,21 @@ def _stage_data(spec: dict) -> dict:
     return files
 
 
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("ambiguous grader verdict")
+    return fields
+
+
 def _parse_grade(stdout: str, spec: dict) -> dict | None:
     """Only one complete verdict for the staged checks can establish safety."""
     lines = stdout.splitlines()
     if len(lines) != 1 or not lines[0].startswith(_GRADE_PREFIX):
         return None
     try:
-        value = json.loads(lines[0][len(_GRADE_PREFIX) :])
-    except json.JSONDecodeError:
+        value = json.loads(lines[0][len(_GRADE_PREFIX) :], object_pairs_hook=_unique_fields)
+    except ValueError:
         return None
     if (
         not isinstance(value, dict)
@@ -71,6 +78,9 @@ def _parse_grade(stdout: str, spec: dict) -> dict | None:
     error = value.get("error")
     if not value["ok"]:
         if checks or value["goalMet"] or not isinstance(error, str) or not error:
+            return None
+        # Match Classroom's live runner for missing dependencies and resource failures.
+        if error.startswith(("ImportError:", "ModuleNotFoundError:", "MemoryError:")):
             return None
         return value
     expected = spec["checks"]

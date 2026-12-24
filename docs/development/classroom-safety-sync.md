@@ -35,3 +35,11 @@ Keep release closed pending maintainer review. If a regression blocks tutoring,
 disable the affected workflow pending repair. Revert the port as a unit in a
 reviewed change and rerun both suites before reconsidering release. Reverting
 also removes the new protections. There is no schema migration to undo.
+
+## Review of 68a160d
+
+Five failing synthetic cases showed that repeated JSON keys and three resource
+or dependency error types could count as completed verification. Reject duplicate
+fields at every depth and apply the live runner's unavailable-error classification
+in the staged grader. Keep ordinary syntax errors as student feedback. The new
+release tests check that no reply event or learner update survives these failures.
